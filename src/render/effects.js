@@ -22,6 +22,95 @@ export class Effects {
     v.fillStyle = g;
     v.fillRect(0, 0, VIEW_W, VIEW_H);
     this.level = 'full';
+    this.heavy = true; // cleared by the adaptive-quality check in main.js
+    // bloom mip chain (downscaling with smoothing = a cheap, portable blur)
+    this.mips = [[320, 180], [160, 90], [80, 45]].map(([w, h]) => makeCanvas(w, h));
+    this.tmp = makeCanvas(VIEW_W, VIEW_H);
+    // rounded, slightly darkened lens corners for the CCTV feed
+    this.lens = makeCanvas(VIEW_W, VIEW_H);
+    const l = this.lens.getContext('2d');
+    l.fillStyle = '#000';
+    l.fillRect(0, 0, VIEW_W, VIEW_H);
+    l.globalCompositeOperation = 'destination-out';
+    l.shadowColor = '#000';
+    l.shadowBlur = 60;
+    l.beginPath();
+    l.roundRect(36, 30, VIEW_W - 72, VIEW_H - 60, 90);
+    l.fill();
+  }
+
+  /**
+   * Bloom: bright parts of the frame bleed soft light into their surroundings.
+   * Highlights are isolated by multiplying the downscaled frame with itself
+   * (v^4), blurred by stepping down a mip chain, then screened back on top.
+   */
+  bloom(ctx, strength = 0.5, tint = null) {
+    if (this.level === 'off' || !this.heavy) return;
+    const k = strength * (this.level === 'reduced' ? 0.6 : 1);
+    const [a, b, c] = this.mips;
+    const ac = a.getContext('2d');
+    ac.globalCompositeOperation = 'copy';
+    ac.drawImage(ctx.canvas, 0, 0, a.width, a.height);
+    ac.globalCompositeOperation = 'multiply';
+    ac.drawImage(a, 0, 0);
+    ac.drawImage(a, 0, 0);
+    ac.drawImage(a, 0, 0); // v^8: only real highlights survive
+    if (tint) {
+      ac.fillStyle = tint;
+      ac.fillRect(0, 0, a.width, a.height);
+    }
+    const bc = b.getContext('2d');
+    bc.globalCompositeOperation = 'copy';
+    bc.drawImage(a, 0, 0, b.width, b.height);
+    const cc = c.getContext('2d');
+    cc.globalCompositeOperation = 'copy';
+    cc.drawImage(b, 0, 0, c.width, c.height);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = Math.min(1, k * 0.9);
+    ctx.drawImage(b, 0, 0, VIEW_W, VIEW_H);
+    ctx.globalAlpha = Math.min(1, k * 1.4);
+    ctx.drawImage(c, 0, 0, VIEW_W, VIEW_H);
+    ctx.restore();
+  }
+
+  /**
+   * Chromatic aberration: the red channel is scaled out from the centre and
+   * the blue channel in, so colour fringes grow toward the edges of the lens.
+   */
+  chroma(ctx, amount = 0.006) {
+    if (this.level !== 'full' || !this.heavy || amount <= 0) return;
+    this.tmp2 ??= makeCanvas(VIEW_W, VIEW_H);
+    const src = this.tmp, ch = this.tmp2.getContext('2d');
+    src.getContext('2d').globalCompositeOperation = 'copy';
+    src.getContext('2d').drawImage(ctx.canvas, 0, 0);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = '#00ff00';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H); // keep only green where it was
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [col, s] of [['#ff0000', 1 + amount], ['#0000ff', 1 - amount * 0.7]]) {
+      ch.globalCompositeOperation = 'copy';
+      ch.drawImage(src, 0, 0);
+      ch.globalCompositeOperation = 'multiply';
+      ch.fillStyle = col;
+      ch.fillRect(0, 0, VIEW_W, VIEW_H);
+      const w = VIEW_W * s, h = VIEW_H * s;
+      ctx.drawImage(this.tmp2, (VIEW_W - w) / 2, (VIEW_H - h) / 2, w, h);
+    }
+    ctx.restore();
+  }
+
+  /** Overlay the rounded lens mask (camera feeds) */
+  lensMask(ctx, alpha = 1) {
+    if (this.level === 'off') return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(this.lens, 0, 0);
+    ctx.restore();
   }
 
   setLevel(level) {

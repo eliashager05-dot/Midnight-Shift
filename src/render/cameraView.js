@@ -122,6 +122,8 @@ export class CameraView {
 
   post(ctx, session, room, t, scene) {
     const fx = this.fx;
+    // glowing eyes and lamps bleed on the cheap sensor
+    fx.bloom(ctx, 0.75);
     // CCTV colour grade: teal-green multiply + lifted blacks
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
@@ -147,9 +149,11 @@ export class CameraView {
     }
     fx.static(ctx, t, staticA * (offline ? 0.35 : 1));
     if (this.glitch > 0 || disrupted) fx.tear(ctx, ctx.canvas, disrupted ? 1.5 : 0.7);
+    fx.chroma(ctx, 0.005 + (this.glitch > 0 || disrupted ? 0.012 : 0));
     fx.rollingBar(ctx, t);
     fx.scanlines(ctx, 0.45);
     fx.vignette(ctx, 0.6);
+    fx.lensMask(ctx, 0.85);
 
     // overlay text
     ctx.save();
@@ -170,6 +174,22 @@ export class CameraView {
       ctx.fillStyle = 'rgba(220,235,220,0.9)';
       ctx.fillText('REC', VIEW_W / 2 - 34, 40);
     }
+    // camcorder corner brackets + timestamp
+    ctx.strokeStyle = 'rgba(220,235,220,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const [x, y, dx, dy] of [[28, 26, 1, 1], [VIEW_W - 28, 26, -1, 1], [28, VIEW_H - 26, 1, -1], [VIEW_W - 28, VIEW_H - 26, -1, -1]]) {
+      ctx.moveTo(x, y + dy * 34);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + dx * 34, y);
+    }
+    ctx.stroke();
+    const secs = (session.time / session.nightSeconds) * 6 * 3600;
+    const hh = Math.floor(secs / 3600), mm = Math.floor(secs / 60) % 60, ss = Math.floor(secs) % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    ctx.font = '26px VT323, monospace';
+    ctx.fillStyle = 'rgba(220,235,220,0.8)';
+    ctx.fillText(`${hh === 0 ? 12 : hh}:${pad(mm)}:${pad(ss)} AM`, VIEW_W / 2 + 40, 40);
     if (offline) {
       ctx.font = '44px VT323, monospace';
       ctx.textAlign = 'center';

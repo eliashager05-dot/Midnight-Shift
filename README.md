@@ -130,10 +130,11 @@ are saved.
 
 ## Settings
 
-Master / effects / ambience volume, mute, visual effects level (full / reduced / minimal grain,
+Master / effects / ambience volume, mute, visual effects level (full / reduced / minimal grain, bloom, lens fringing,
 scanlines and glitches), **reduced flashing** (replaces jumpscare flashes with dark pulses), screen
 shake, night length, Night 1 tutorial on/off, phone calls on/off, developer debug overlay, and fullscreen.
 **Reset Progress** asks for confirmation and keeps your settings.
+If the game can't hold about 40 fps during a night, it turns off bloom and lens fringing automatically for the rest of the session.
 
 ## Debug mode
 

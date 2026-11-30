@@ -526,6 +526,15 @@ export class Game {
     this.last = now;
     this.t += dt;
     this.fps = this.fps * 0.95 + (dt > 0 ? 1 / dt : 60) * 0.05;
+    // Adaptive quality: a machine that can't hold ~40 fps in play loses the
+    // heavy post effects (bloom, lens fringing) for the rest of the session.
+    if (this.fx.heavy && this.mode === 'playing' && !this.paused && dt < 0.1 && !document.hidden) {
+      this.slowTime = this.fps < 40 ? (this.slowTime ?? 0) + dt : 0;
+      if (this.slowTime > 5) {
+        this.fx.heavy = false;
+        console.info('Low frame rate detected: bloom and lens effects turned off.');
+      }
+    }
     try {
       this.update(dt);
       this.render(dt);
@@ -579,7 +588,7 @@ export class Game {
       if (s.office.monitorUp || $('monitor').classList.contains('moving')) this.camView.render(this.camCtx, s, t, this.paused ? 0 : dt);
     } else if (this.mode === 'jumpscare') {
       const s = this.session;
-      this.jumpscare.render(ctx, dt, (c) => this.office.render(c, s, t, 0));
+      this.jumpscare.render(ctx, dt, (c) => this.office.render(c, s, t, 0, { noBloom: true }));
       if (this.jumpscare.done) {
         this.mode = 'gameover';
         this.audio.defeat();

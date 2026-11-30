@@ -72,6 +72,7 @@ export class Jumpscare {
     }
     drawHead(ctx, this.id, p.x, p.y, p.s, { light: 1.05, eyes: 'glow', jaw, tilt: p.tilt, t });
     ctx.restore();
+    this.fx.bloom(ctx, 0.55);
 
     // flashes
     if (!this.reduced) {

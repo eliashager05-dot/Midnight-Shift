@@ -4,7 +4,7 @@
 // fan, lamp flicker, dust, hallway occupants and power-out are drawn live.
 // ---------------------------------------------------------------------------
 import { VIEW_W, VIEW_H, WORLD_W } from '../config.js';
-import { makeCanvas, seeded, Persp, poly, ellipse, grime, darknessMap, shade, roundRect, glow, noiseCanvas, clamp } from './painter.js';
+import { makeCanvas, seeded, Persp, poly, ellipse, grime, darknessMap, shade, roundRect, glow, noiseCanvas, clamp, softShadow, softLine } from './painter.js';
 import { drawCharacter, drawHead } from './characters.js';
 
 const ROOM = { x0: -3.2, x1: 3.2, z0: 1.15, z1: 4.3, h: 3.0 };
@@ -29,6 +29,8 @@ export class OfficeView {
     this.screenNoise = noiseCanvas(96, 64, { seed: 55 });
     this.buildRegions();
     this.base = this.buildBase();
+    this.grade = this.buildGrade();
+    this.hallDust = Array.from({ length: 18 }, () => ({ z: 2.4 + Math.random() * 1.1, y: Math.random() * 2.2, d: Math.random() * 1.2, p: Math.random() * 6 }));
     this.dark = darknessMap(WORLD_W, VIEW_H, 0.8, [
       { x: WORLD_W / 2, y: 560, r: 560, strength: 0.88, sx: 1.6, sy: 0.9 },
       { x: WORLD_W / 2, y: 260, r: 420, strength: 0.55, sx: 1.3 },
@@ -87,12 +89,52 @@ export class OfficeView {
 
     P.room(ctx, { x0, x1, z0, z1, h, ceiling: '#0e1012', floor: '#121416' });
     P.checker(ctx, x0, x1, z0, z1, 0.42, '#3a3c3e', '#121314');
+    // worn tiles: per-tile tone variation, grout lines and a few cracks
+    for (let z = z0; z < z1; z += 0.42) {
+      for (let x = x0; x < x1; x += 0.42) {
+        const v = rnd();
+        const fill = v < 0.6 ? `rgba(0,0,0,${v * 0.3})` : `rgba(255,236,210,${(v - 0.6) * 0.09})`;
+        P.quad(ctx, [[x, 0, z], [x + 0.42, 0, z], [x + 0.42, 0, z + 0.42], [x, 0, z + 0.42]], fill);
+      }
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let z = z0; z <= z1; z += 0.42) {
+      ctx.moveTo(...P.p(x0, 0, z));
+      ctx.lineTo(...P.p(x1, 0, z));
+    }
+    for (let x = x0; x <= x1; x += 0.42) {
+      ctx.moveTo(...P.p(x, 0, z0));
+      ctx.lineTo(...P.p(x, 0, z1));
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    for (let i = 0; i < 9; i++) {
+      let X = x0 + rnd() * (x1 - x0), Z = z0 + rnd() * (z1 - z0);
+      ctx.beginPath();
+      ctx.moveTo(...P.p(X, 0, Z));
+      for (let k = 0; k < 4; k++) {
+        X += (rnd() - 0.5) * 0.3;
+        Z += (rnd() - 0.3) * 0.15;
+        ctx.lineTo(...P.p(X, 0, Z));
+      }
+      ctx.stroke();
+    }
     P.sideWall(ctx, x0, z0, z1, h, '#2a3034', '#384046');
     P.sideWall(ctx, x1, z0, z1, h, '#2a3034', '#384046');
     P.backRect(ctx, x0, x1, 0, h, z1, '#3a4146');
     // concrete texture on back wall
     const [bl, bt] = P.p(x0, h, z1), [br, bb] = P.p(x1, 0, z1);
     grime(ctx, bl, bt, br - bl, bb - bt, rnd, { count: 60, strength: 0.35 });
+    // painted panel seams on the back wall (dark groove + lit edge)
+    for (let X = x0 + 0.8; X < x1; X += 0.8) {
+      const [ax, ay] = P.p(X, h, z1), [, by] = P.p(X, 1.0, z1);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(ax - 1, ay, 2, by - ay);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillRect(ax + 1, ay, 1, by - ay);
+    }
 
     // checkered wainscot band on all walls
     for (let x = x0, i = 0; x < x1; x += 0.25, i++) P.backRect(ctx, x, Math.min(x1, x + 0.25), 0.82, 1.0, z1 - 0.01, i & 1 ? '#151515' : '#6c6c64');
@@ -103,6 +145,14 @@ export class OfficeView {
       }
     }
     P.backRect(ctx, x0, x1, 0, 0.12, z1 - 0.01, '#0e0e0e');
+
+    // ambient occlusion: soft darkness gathers where surfaces meet
+    const seams = [
+      [[x0, 0, z0], [x0, 0, z1]], [[x1, 0, z0], [x1, 0, z1]], [[x0, 0, z1], [x1, 0, z1]],
+      [[x0, h, z0], [x0, h, z1]], [[x1, h, z0], [x1, h, z1]], [[x0, h, z1], [x1, h, z1]],
+      [[x0, 0, z1], [x0, h, z1]], [[x1, 0, z1], [x1, h, z1]],
+    ];
+    for (const [a, b] of seams) softLine(ctx, P.p(...a), P.p(...b), 10, 50, 0.75);
 
     // ceiling pipes + cable runs
     for (const [X, col] of [[-1.6, '#2a2e30'], [-1.35, '#3a2a22'], [2.2, '#24282a']]) {
@@ -203,9 +253,43 @@ export class OfficeView {
 
     // ── desk
     const dz0 = 1.85, dz1 = 2.65, dh = 0.78;
+    softShadow(ctx, [P.p(-1.7, 0, dz0 - 0.1), P.p(1.7, 0, dz0 - 0.1), P.p(1.7, 0, dz1), P.p(-1.7, 0, dz1)], 40, 0.85);
     P.box(ctx, -1.5, 0, dz0, 3.0, dh, dz1 - dz0, { top: '#3d3530', front: '#221c18', side: '#1a1512' });
     // desk front panel detail
     P.backRect(ctx, -1.45, 1.45, 0.05, 0.7, dz0 - 0.001, '#1d1815');
+    // wood grain on the desk top and front, a worn front edge, a shadowed base
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 70; i++) {
+      const Z = dz0 + rnd() * (dz1 - dz0), Y = 0.05 + rnd() * 0.65;
+      const light = rnd() < 0.5;
+      ctx.strokeStyle = light ? `rgba(255,220,180,${0.03 + rnd() * 0.05})` : `rgba(0,0,0,${0.08 + rnd() * 0.12})`;
+      ctx.beginPath();
+      if (i < 40) {
+        const xa = -1.5 + rnd() * 1.5;
+        ctx.moveTo(...P.p(xa, dh, Z));
+        ctx.lineTo(...P.p(xa + 0.6 + rnd() * 1.4, dh, Z + (rnd() - 0.5) * 0.02));
+      } else {
+        const xa = -1.45 + rnd() * 1.5;
+        ctx.moveTo(...P.p(xa, Y, dz0 - 0.002));
+        ctx.lineTo(...P.p(xa + 0.5 + rnd() * 1.2, Y + (rnd() - 0.5) * 0.02, dz0 - 0.002));
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    const [ex0, ey0] = P.p(-1.5, dh, dz0), [ex1] = P.p(1.5, dh, dz0);
+    ctx.fillStyle = 'rgba(255,225,190,0.10)';
+    ctx.fillRect(ex0, ey0 - 1, ex1 - ex0, 2);
+    const [, fy0] = P.p(0, dh, dz0), [, fy1] = P.p(0, 0, dz0);
+    const fg = ctx.createLinearGradient(0, fy0, 0, fy1);
+    fg.addColorStop(0, 'rgba(0,0,0,0)');
+    fg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(ex0, fy0, ex1 - ex0, fy1 - fy0);
+    // contact shadows for everything that sits on the desk
+    softShadow(ctx, [P.p(-0.56, dh, 2.16), P.p(0.18, dh, 2.16), P.p(0.18, dh, 2.68), P.p(-0.56, dh, 2.68)], 18, 0.8);
+    softShadow(ctx, [P.p(0.16, dh, 2.32), P.p(0.54, dh, 2.32), P.p(0.54, dh, 2.6), P.p(0.16, dh, 2.6)], 12, 0.8);
+    softShadow(ctx, [P.p(-0.55, dh, 1.93), P.p(0.15, dh, 1.93), P.p(0.15, dh, 2.14), P.p(-0.55, dh, 2.14)], 8, 0.5);
     // papers
     for (let i = 0; i < 6; i++) {
       const X = -1.35 + rnd() * 0.8, Z = dz0 + 0.05 + rnd() * 0.5;
@@ -217,8 +301,21 @@ export class OfficeView {
     P.quad(ctx, [[-0.5, dh + 0.01, 1.95], [0.1, dh + 0.01, 1.95], [0.1, dh + 0.01, 2.12], [-0.5, dh + 0.01, 2.12]], '#2a2a26');
     // coffee cup
     const [cx, cy] = P.p(-0.95, dh, 2.05);
-    roundRect(ctx, cx - 14, cy - 34, 28, 34, 4, '#6a6a60');
+    softShadow(ctx, [[cx - 18, cy - 4], [cx + 22, cy - 4], [cx + 22, cy + 6], [cx - 18, cy + 6]], 10, 0.8);
+    const [fbx, fby] = P.p(0.85, dh, 2.4);
+    softShadow(ctx, [[fbx - 34, fby - 8], [fbx + 34, fby - 8], [fbx + 34, fby + 6], [fbx - 34, fby + 6]], 12, 0.8);
+    const cupG = ctx.createLinearGradient(cx - 14, 0, cx + 14, 0);
+    cupG.addColorStop(0, '#4a4a42');
+    cupG.addColorStop(0.35, '#8a8a7e');
+    cupG.addColorStop(1, '#3a3a34');
+    roundRect(ctx, cx - 14, cy - 34, 28, 34, 4, cupG);
+    ctx.strokeStyle = '#5a5a52';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx + 15, cy - 19, 7, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
     ellipse(ctx, cx, cy - 34, 14, 4, '#1a120c');
+    ellipse(ctx, cx - 3, cy - 34.5, 7, 1.6, 'rgba(120,80,50,0.5)');
     // drawers
     for (let i = 0; i < 3; i++) P.backRect(ctx, 0.9, 1.35, 0.12 + i * 0.2, 0.28 + i * 0.2, dz0 - 0.002, '#2a231e', '#0e0b09', 1);
     // phone
@@ -234,6 +331,32 @@ export class OfficeView {
     ctx.stroke();
 
     grime(ctx, 0, 0, WORLD_W, VIEW_H, rnd, { count: 70, strength: 0.25, drips: true });
+    // fine material grit over everything
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = ctx.createPattern(noiseCanvas(256, 256, { seed: 909 }), 'repeat');
+    ctx.fillRect(0, 0, WORLD_W, VIEW_H);
+    ctx.restore();
+    return c;
+  }
+
+  /** Split-tone grade: warm under the lamp, cold blue toward the edges. */
+  buildGrade() {
+    const c = makeCanvas(WORLD_W, VIEW_H);
+    const g = c.getContext('2d');
+    g.fillStyle = '#7488ac';
+    g.fillRect(0, 0, WORLD_W, VIEW_H);
+    g.save();
+    g.translate(WORLD_W / 2, 380);
+    g.scale(1.9, 1);
+    const r = g.createRadialGradient(0, 0, 20, 0, 0, 520);
+    r.addColorStop(0, '#fff0d8');
+    r.addColorStop(0.45, '#d8d2c8');
+    r.addColorStop(1, 'rgba(216,210,200,0)');
+    g.fillStyle = r;
+    g.fillRect(-600, -500, 1200, 1000);
+    g.restore();
     return c;
   }
 
@@ -289,6 +412,20 @@ export class OfficeView {
       ctx.fillText(`PWR ${Math.ceil(session.power)}%`, scr[3][0] + 8, scr[3][1] + 34);
       if (Math.floor(t * 2) % 2) ctx.fillText('_', scr[3][0] + 8, scr[3][1] + 50);
     }
+    // curved glass: inner edge shadow and a soft reflection
+    const sx0 = scr[3][0], sy0 = scr[3][1], sw = scr[1][0] - sx0, sh = scr[0][1] - sy0;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 10;
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 14;
+    ctx.strokeRect(sx0 - 3, sy0 - 3, sw + 6, sh + 6);
+    ctx.shadowBlur = 0;
+    const gl = ctx.createLinearGradient(sx0, sy0, sx0 + sw * 0.6, sy0 + sh);
+    gl.addColorStop(0, 'rgba(255,255,255,0.12)');
+    gl.addColorStop(0.45, 'rgba(255,255,255,0.02)');
+    gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl;
+    ctx.fillRect(sx0, sy0, sw, sh);
     ctx.restore();
 
     this.drawFan(ctx, t, powerOut);
@@ -306,11 +443,26 @@ export class OfficeView {
       if (sp.x > 1000) this.shadowPass = null;
     }
 
-    // global darkness
+    // global darkness + split-tone grade
     ctx.drawImage(this.dark, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(this.grade, 0, 0);
+    ctx.restore();
     if (this.flickerLevel < 1) {
       ctx.fillStyle = `rgba(0,0,0,${(1 - this.flickerLevel) * 0.7})`;
       ctx.fillRect(0, 0, WORLD_W, VIEW_H);
+    }
+
+    // CRT glow spilling onto the desk and wall
+    if (!powerOut) {
+      const [mx, my] = P.p(-0.19, 1.0, 2.2);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(mx, my + 30);
+      ctx.scale(1.6, 0.8);
+      glow(ctx, 0, 0, 190, '#6fd8a8', 0.07 + Math.random() * 0.015);
+      ctx.restore();
     }
 
     // lamp cone + dust
@@ -319,11 +471,27 @@ export class OfficeView {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const sway = Math.sin(t * 0.9) * 8;
-      const g = ctx.createLinearGradient(lx, ly, lx, ly + 420);
-      g.addColorStop(0, `rgba(255,236,190,${0.16 * this.flickerLevel})`);
-      g.addColorStop(1, 'rgba(255,236,190,0)');
-      ctx.fillStyle = g;
-      poly(ctx, [[lx - 34 + sway, ly + 6], [lx + 34 + sway, ly + 6], [lx + 360 + sway * 3, ly + 420], [lx - 360 + sway * 3, ly + 420]], g);
+      const fl = this.flickerLevel;
+      // soft outer cone, brighter inner core
+      for (const [spread, a] of [[420, 0.07], [300, 0.11]]) {
+        const g = ctx.createLinearGradient(lx, ly, lx, ly + 430);
+        g.addColorStop(0, `rgba(255,232,186,${a * fl})`);
+        g.addColorStop(0.7, `rgba(255,232,186,${a * 0.35 * fl})`);
+        g.addColorStop(1, 'rgba(255,232,186,0)');
+        poly(ctx, [[lx - 30 + sway, ly + 6], [lx + 30 + sway, ly + 6], [lx + spread + sway * 3, ly + 430], [lx - spread + sway * 3, ly + 430]], g);
+      }
+      // light pools where the cone lands: back wall and desk top
+      ctx.save();
+      ctx.translate(lx + sway * 2, ly + 250);
+      ctx.scale(1.7, 1);
+      glow(ctx, 0, 0, 220, '#ffdca8', 0.09 * fl);
+      ctx.restore();
+      const [px, py] = P.p(-0.1, 0.78, 2.35);
+      ctx.save();
+      ctx.translate(px + sway * 3, py);
+      ctx.scale(2.6, 0.55);
+      glow(ctx, 0, 0, 190, '#ffe2b4', 0.16 * fl);
+      ctx.restore();
       for (const d of this.dust) {
         d.y -= d.v * dt * 0.3;
         d.p += dt;
@@ -364,6 +532,7 @@ export class OfficeView {
     }
     ctx.restore();
 
+    if (!opts.noBloom) this.fx.bloom(ctx, powerOut ? 0.35 : 0.5, '#ffe8c8');
     this.fx.grain(ctx, t, 0.09);
     this.fx.vignette(ctx, 0.9);
   }
@@ -380,10 +549,26 @@ export class OfficeView {
     ellipse(ctx, bx, cy, r + 6, r + 6, '#151514');
     ctx.save();
     ctx.translate(bx, cy);
-    ctx.rotate(this.fanAngle);
-    for (let i = 0; i < 3; i++) {
-      ctx.rotate((Math.PI * 2) / 3);
-      ellipse(ctx, r * 0.5, 0, r * 0.48, r * 0.2, off ? '#3a3a34' : 'rgba(70,70,62,0.75)');
+    const spin = this.fanSpeed ?? 0;
+    if (spin > 4) {
+      // motion blur: a faint swept disc plus blades smeared over a few angles
+      ellipse(ctx, 0, 0, r * 0.98, r * 0.98, `rgba(80,80,70,${Math.min(0.3, spin / 70)})`);
+      const samples = 4;
+      for (let s = 0; s < samples; s++) {
+        ctx.save();
+        ctx.rotate(this.fanAngle - (s / samples) * Math.min(0.9, spin * 0.03));
+        for (let i = 0; i < 3; i++) {
+          ctx.rotate((Math.PI * 2) / 3);
+          ellipse(ctx, r * 0.5, 0, r * 0.48, r * 0.2, `rgba(70,70,62,${0.35 / (s + 1)})`);
+        }
+        ctx.restore();
+      }
+    } else {
+      ctx.rotate(this.fanAngle);
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ellipse(ctx, r * 0.5, 0, r * 0.48, r * 0.2, off ? '#3a3a34' : 'rgba(70,70,62,0.75)');
+      }
     }
     ctx.restore();
     ellipse(ctx, bx, cy, 7, 7, '#333');
@@ -449,10 +634,26 @@ export class OfficeView {
       ctx.fillStyle = fall;
       ctx.fillRect(Math.min(nx, fx2), 0, Math.abs(fx2 - nx), VIEW_H);
       const [gx, gy] = P.p(wx + sgn * 0.6, 1.0, (DOOR.z0 + DOOR.z1) / 2);
+      // a buzzing caged bulb just outside the door, its light hazy in the dust
+      const buzz = 0.88 + 0.12 * Math.sin(t * 50) * Math.sin(t * 3.1);
+      const [hx, hy] = P.p(wx + sgn * 0.75, DOOR.h - 0.06, (DOOR.z0 + DOOR.z1) / 2);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      glow(ctx, gx, gy, 260, '#d8c890', 0.18);
+      glow(ctx, gx, gy, 260, '#d8c890', 0.18 * buzz);
+      const cone = ctx.createLinearGradient(hx, hy, hx, hy + 380);
+      cone.addColorStop(0, `rgba(240,225,170,${0.16 * buzz})`);
+      cone.addColorStop(1, 'rgba(240,225,170,0)');
+      poly(ctx, [[hx - 10, hy], [hx + 10, hy], [hx + 150, hy + 380], [hx - 150, hy + 380]], cone);
+      glow(ctx, hx, hy, 50, '#fff4d0', 0.7 * buzz);
+      for (const p of this.hallDust) {
+        p.p += 1 / 60;
+        p.y = (p.y + 0.002) % 2.3;
+        const [dx, dy] = P.p(wx + sgn * (0.2 + p.d), p.y, p.z + Math.sin(p.p) * 0.03);
+        ctx.fillStyle = `rgba(255,240,200,${0.18 + 0.12 * Math.sin(p.p * 2)})`;
+        ctx.fillRect(dx, dy, 2, 2);
+      }
       ctx.restore();
+      ellipse(ctx, hx, hy - 3, 9, 5, '#2a2a24');
     }
     // who is standing there?
     const who = session.atDoor(side);
@@ -475,14 +676,34 @@ export class OfficeView {
         ctx.restore();
       }
     }
+    // door frame depth: the far jamb and the lintel underside
+    const J = 0.2;
+    const jambCol = lit ? '#24241f' : '#0c0c0b';
+    P.quad(ctx, [[wx, 0, DOOR.z1], [wx + sgn * J, 0, DOOR.z1], [wx + sgn * J, DOOR.h, DOOR.z1], [wx, DOOR.h, DOOR.z1]], jambCol);
+    P.quad(ctx, [[wx, DOOR.h, DOOR.z0], [wx + sgn * J, DOOR.h, DOOR.z0], [wx + sgn * J, DOOR.h, DOOR.z1], [wx, DOOR.h, DOOR.z1]], lit ? '#1a1a16' : '#080807');
     ctx.restore();
 
-    // light spill on the office floor
-    if (lit) {
-      const [sx, sy] = P.p(wx - sgn * 0.6, 0, (DOOR.z0 + DOOR.z1) / 2);
+    // light spill: the doorway's shape thrown across the office floor
+    if (lit && d.anim < 0.98) {
+      const open = 1 - d.anim;
+      const inX = wx - sgn * 1.55;
+      const spill = [P.p(wx, 0, DOOR.z0), P.p(wx, 0, DOOR.z1), P.p(inX, 0, DOOR.z1 + 0.45), P.p(inX, 0, DOOR.z0 - 0.25)];
+      const [ax] = P.p(wx, 0, DOOR.z0), [bx] = P.p(inX, 0, DOOR.z0);
       ctx.save();
+      poly(ctx, spill);
+      ctx.clip();
       ctx.globalCompositeOperation = 'lighter';
-      glow(ctx, sx, sy, 200, '#d8c890', 0.12);
+      const g = ctx.createLinearGradient(ax, 0, bx, 0);
+      g.addColorStop(0, `rgba(230,215,160,${0.2 * open})`);
+      g.addColorStop(1, 'rgba(230,215,160,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(Math.min(ax, bx) - 200, 0, Math.abs(bx - ax) + 400, VIEW_H);
+      ctx.globalCompositeOperation = 'source-over';
+      // whoever stands in the doorway blocks part of the light
+      if (who) {
+        const sp = [P.p(wx, 0, 2.8), P.p(wx, 0, 3.15), P.p(inX * 0.25 + wx * 0.75, 0, 3.35), P.p(inX * 0.25 + wx * 0.75, 0, 2.7)];
+        softShadow(ctx, sp, 25, 0.75 * open);
+      }
       ctx.restore();
     }
 
