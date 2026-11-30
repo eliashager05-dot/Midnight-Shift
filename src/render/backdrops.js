@@ -84,6 +84,7 @@ export class MenuBackdrop {
       ctx.fillStyle = 'rgba(220,235,220,0.8)';
       ctx.fillText('CAM 01  ●REC', 40, 50);
     }
+    this.fx.bloom(ctx, 0.6);
     this.fx.grain(ctx, t, 0.12);
     this.fx.static(ctx, t, 0.035);
     this.fx.scanlines(ctx, 0.35);
@@ -104,6 +105,7 @@ export class GameOverBackdrop {
       if (flick) drawHead(ctx, killer, 920 + Math.sin(t * 0.4) * 10, 330, 2.0, { light: 0.25, eyes: 'glow', jaw: 0.4, tilt: 0.2 + Math.sin(t) * 0.05 });
     }
     this.fx.static(ctx, t, 0.35 + 0.1 * Math.sin(t * 5));
+    this.fx.bloom(ctx, 0.6);
     this.fx.scanlines(ctx, 0.5);
     this.fx.vignette(ctx, 0.95);
   }

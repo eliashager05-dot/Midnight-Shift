@@ -143,6 +143,43 @@ export function glow(ctx, x, y, r, color, alpha) {
 }
 
 /**
+ * Soft shadow: fill a path with blurred darkness. The shape itself is drawn
+ * far off-canvas and only its shadow lands in place, so no filter support is
+ * needed (works in every browser).
+ */
+export function softShadow(ctx, pts, blur, alpha = 0.6, color = '0,0,0') {
+  const OFF = 10000;
+  ctx.save();
+  ctx.shadowColor = `rgba(${color},${alpha})`;
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetX = OFF;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0] - OFF, pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] - OFF, pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = '#000';
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Soft blurred line (ambient occlusion along seams) */
+export function softLine(ctx, a, b, width, blur, alpha = 0.6) {
+  const OFF = 10000;
+  ctx.save();
+  ctx.shadowColor = `rgba(0,0,0,${alpha})`;
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetX = OFF;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(a[0] - OFF, a[1]);
+  ctx.lineTo(b[0] - OFF, b[1]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Darkness overlay builder: start fully dark, punch holes where light falls.
  * lights: [{x,y,r,strength(0..1), sx, sy (ellipse scale)}]
  */
