@@ -29,6 +29,10 @@
         <div id="monitor" aria-hidden="true">
           <canvas id="cam" width="1280" height="720"></canvas>
           <div id="camMap" aria-label="Camera map"></div>
+          <button id="lureBtn" class="lure-btn" title="Play a jingle through this camera's speaker to draw animatronics toward it  [L]">
+            <span class="lure-icon">&#9834;</span> <span id="lureLabel">PLAY AUDIO</span> <kbd>L</kbd>
+            <i id="lureFill"></i>
+          </button>
         </div>
 
         <!-- In-game HUD -->
@@ -189,6 +193,7 @@
             <h2 class="go-title">GAME OVER</h2>
             <p class="go-killer" id="goKiller"></p>
             <p class="go-time" id="goTime"></p>
+            <dl class="night-stats" id="goStats"></dl>
             <div class="go-buttons">
               <button class="btn" id="btnRetry">Retry Night</button>
               <button class="btn" id="btnGoMenu">Main Menu</button>
@@ -201,6 +206,7 @@
             <div class="clock-flip"><span class="digit old">5</span><span class="digit new">6</span><span class="am">AM</span></div>
             <p class="v-sub" id="vSub">NIGHT 1 COMPLETE</p>
             <p class="v-text" id="vText"></p>
+            <dl class="night-stats v-stats" id="vStats"></dl>
             <div class="v-buttons">
               <button class="btn" id="btnNextNight">Continue to Night 2</button>
               <button class="btn" id="btnVMenu">Main Menu</button>

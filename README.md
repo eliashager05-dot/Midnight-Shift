@@ -52,6 +52,7 @@ audio cues matter.
 | Click **LIGHT** buttons (or `A` / `D`) | Toggle the left / right hallway light |
 | Click the **MONITOR** bar (or `Space`) | Raise / lower the security monitor |
 | Click **CAM** buttons on the map (or `1` to `8`) | Switch camera |
+| **PLAY AUDIO** button on the monitor (or `L`) | Play the audio lure in the camera room on screen |
 | `H` (or **MUTE CALL**) | Hang up the phone call |
 | `Esc` | Pause menu (Resume, Restart Night, Settings, Main Menu) |
 | `F` | Toggle fullscreen |
@@ -100,6 +101,22 @@ sees, reacts with a human-like delay, and doesn't use every trick:
 | Night | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Bot win rate | 100% | 100% | ~99% | ~90% | ~45% | ~10% |
+
+### Audio lure
+
+With the monitor up, **PLAY AUDIO** (`L`) plays a diner jingle through the speaker of the camera on
+screen. It costs 2% power and the speakers need 14 seconds to recharge. Mortimer, Hopscotch and Pippa
+may head for the sound for a while if they're within two rooms of it. Mortimer is the hardest to fool.
+Anyone who reaches the sound stands around listening before carrying on. Nobody already at a door or
+in the middle of a sprint will turn back. A jingle in Storage can settle Scraps back one stage. Using
+the same speaker over and over makes them wise to it, and that wears off over time. Lure them *away*
+from the halls: a jingle in the West or East Hall brings them right to your door.
+
+### Night stats
+
+The 6 AM and game-over screens show a summary of the night: power left, door uses, camera switches,
+audio lures (and how many took the bait), threats turned away at a shut door, and your closest call
+(the fewest seconds an attack was from landing when you shut the door).
 
 ### Phone calls
 

@@ -630,6 +630,22 @@ export class AudioEngine {
     }
   }
 
+  /** Tinny diner-speaker jingle used by the audio lure (major key, a little detuned). */
+  lureJingle(pan = 0, gain = 0.05) {
+    const notes = [[523, 1], [659, 1], [784, 1], [1047, 2], [784, 1], [880, 1], [784, 3]];
+    let tt = 0;
+    for (let rep = 0; rep < 2; rep++) {
+      for (const [f, len] of notes) {
+        this.bell(f * (0.99 + Math.random() * 0.02), { gain, pan, delay: tt, wet: 0.75 });
+        this.tone({ type: 'square', freq: f / 2, dur: 0.12, gain: gain * 0.25, pan, delay: tt, wet: 0.6, filter: { freq: 1400 } });
+        tt += len * 0.17;
+      }
+      tt += 0.3;
+    }
+    // speaker crackle
+    this.noise({ dur: tt, gain: gain * 0.25, pan, type: 'bandpass', freq: 2500, Q: 0.8, wet: 0.5 });
+  }
+
   startMusicBox(pan = -0.8) {
     if (!this.ctx) return;
     this.stopMusicBox();

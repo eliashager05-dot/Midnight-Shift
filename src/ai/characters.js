@@ -4,6 +4,7 @@
 // ---------------------------------------------------------------------------
 import { Animatronic, AIState } from './animatronic.js';
 import { ROOMS } from '../world/map.js';
+import { CONFIG } from '../config.js';
 
 // ── MORTIMER THE BEAR ──────────────────────────────────────────────────────
 // Slow and strategic. Never moves while you are watching his room on camera,
@@ -64,6 +65,12 @@ export class Bear extends Animatronic {
 
   lingerTime() {
     return this.session.cfg.bearLinger;
+  }
+
+  attackCountdown(side) {
+    const left = super.attackCountdown(side);
+    if (left == null || !this.session.office.monitorUp) return left;
+    return Math.min(left, 3.2 - this.sneak);
   }
 
   updateWaiting(dt) {
@@ -180,6 +187,21 @@ export class Runner extends Animatronic {
     this.bangs = 0;
   }
 
+  /** A jingle in Storage can settle him back behind the curtain. */
+  hearLure(room, heat) {
+    if (room !== 'STORAGE' || this.state === AIState.CHARGING || this.stage <= 0 || this.level <= 0) return false;
+    if (!this.rng.chance(Math.max(0.05, CONFIG.lure.calmRunner - heat))) return false;
+    this.stage--;
+    this.state = this.stage ? AIState.ROAMING : AIState.IDLE;
+    this.timer = Math.max(this.timer, this.interval * this.rng.range(1, 1.5));
+    this.session.emit('runnerRetreat', { stage: this.stage });
+    return true;
+  }
+
+  attackCountdown(side) {
+    return this.state === AIState.CHARGING && side === 'left' ? this.chargeTimer : null;
+  }
+
   get onCamera() {
     return this.state === AIState.CHARGING ? this.room === 'WEST' : this.room === 'STORAGE';
   }
@@ -245,6 +267,7 @@ export class Runner extends Animatronic {
       this.bangs++;
       const penalty = Math.min(5, 1 + this.bangs);
       this.session.drainPower(penalty);
+      this.session.stats.turnedAway++;
       this.session.emit('doorBang', { side: 'left', penalty });
       this.room = 'STORAGE';
       this.stage = this.rng.int(0, 1);

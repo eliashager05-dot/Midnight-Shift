@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 import { CAMERA_ROOMS, MAP_LAYOUT, ROOMS } from '../world/map.js';
 import {
-  MAX_NIGHT, MAIN_NIGHTS, CHARACTERS, CUSTOM_NIGHT, CUSTOM_AI_IDS, CUSTOM_MODIFIERS, CUSTOM_PRESETS,
+  CONFIG, MAX_NIGHT, MAIN_NIGHTS, CHARACTERS, CUSTOM_NIGHT, CUSTOM_AI_IDS, CUSTOM_MODIFIERS, CUSTOM_PRESETS,
   CUSTOM_MAX_SCORE, customScore, normalizeCustom,
 } from '../config.js';
 import { customUnlocked, rememberCustom } from '../core/save.js';
@@ -78,6 +78,10 @@ export class UI {
       if (await this.confirm('Erase all progress? Unlocked nights and completed nights will be lost. Settings are kept.')) g.resetProgress();
     });
     on('btnFullscreen', () => g.toggleFullscreen());
+    $('lureBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      g.playLure();
+    });
     on('btnResume', () => g.resume());
     on('btnRestart', async () => {
       if (await this.confirm('Restart this night from 12 AM?')) g.restartNight();
@@ -369,11 +373,31 @@ export class UI {
     const hour = session.displayHour;
     const label = session.night === CUSTOM_NIGHT ? `Custom Night (${customScore(session.cfg)} pts)` : `Night ${session.night}`;
     $('goTime').textContent = `${label} · survived until ${hour} AM · ${Math.ceil(session.power)}% power left`;
+    this.fillStats($('goStats'), session);
     this.show('gameover');
   }
 
+  /** End-of-night summary (shown on both the 6 AM and the game-over screen). */
+  fillStats(el, session) {
+    if (!session) {
+      el.innerHTML = '';
+      return;
+    }
+    const st = session.stats;
+    const rows = [
+      ['POWER LEFT', `${Math.max(0, Math.ceil(session.power))}%`],
+      ['DOOR USES', st.doorUses],
+      ['CAMERA SWITCHES', st.camSwitches],
+      ['AUDIO LURES', st.lures ? `${st.lures} (${st.lured} took the bait)` : '0'],
+      ['TURNED AWAY', st.turnedAway],
+      ['CLOSEST CALL', Number.isFinite(st.closestCall) ? `${Math.max(0.1, st.closestCall).toFixed(1)}s` : '-'],
+    ];
+    el.innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  }
+
   /** @param {{score:number, best:number, isBest:boolean}} [customResult] */
-  showVictory(night, unlockedNext, customResult) {
+  showVictory(night, unlockedNext, customResult, session) {
+    this.fillStats($('vStats'), session);
     $('vSub').textContent = `${nightName(night)} COMPLETE`;
     let text = '';
     if (customResult) {
@@ -390,7 +414,7 @@ export class UI {
     next.textContent = customResult ? 'Back to Custom Night' : night === MAIN_NIGHTS ? 'Attempt the Challenge Night' : `Continue to Night ${night + 1}`;
     // restart CSS animations
     const v = $('victory');
-    v.querySelectorAll('.digit, .v-sub, .v-text, .v-buttons').forEach((el) => {
+    v.querySelectorAll('.digit, .v-sub, .v-text, .v-stats, .v-buttons').forEach((el) => {
       el.style.animation = 'none';
       void el.offsetWidth;
       el.style.animation = '';
@@ -424,6 +448,17 @@ export class UI {
     for (const [room, btn] of Object.entries(this.camButtons)) {
       btn.classList.toggle('selected', session.office.cam === room);
       btn.classList.toggle('offline', session.camOffline[room] > 0);
+      btn.classList.toggle('lured', session.lure?.room === room);
+    }
+    // audio lure button
+    if (session.office.monitorUp) {
+      const cam = session.office.cam;
+      const cd = session.lureCooldown;
+      const offline = session.camOffline[cam] > 0;
+      const label = cd > 0 ? `RECHARGING ${Math.ceil(cd)}s` : offline ? 'NO SIGNAL' : `PLAY AUDIO - CAM ${ROOMS[cam].cam}`;
+      if ($('lureLabel').textContent !== label) $('lureLabel').textContent = label;
+      $('lureBtn').classList.toggle('disabled', !session.canLure(cam));
+      $('lureFill').style.transform = `scaleX(${cd > 0 ? 1 - cd / CONFIG.lure.cooldown : 1})`;
     }
   }
 

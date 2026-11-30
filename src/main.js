@@ -315,6 +315,12 @@ export class Game {
       this.camView.interfere(0.4);
     });
     s.on('enteredOffice', () => A.servo(0, 0.02));
+    s.on('lure', ({ room }) => {
+      const info = ROOMS[room];
+      A.lureJingle(info.pan, 0.03 + info.depth * 0.05);
+      this.camView.interfere(0.15);
+    });
+    s.on('lureFailed', () => A.deadButton());
     s.on('powerOut', () => {
       this.phone.stop();
       A.powerDown();
@@ -347,10 +353,10 @@ export class Game {
     this.ui.hideTooltip();
     this.phone.stop();
     this.audio.victory();
-    if (night === CUSTOM_NIGHT) return this.ui.showVictory(night, false, recordCustomWin(this.save, this.custom));
+    if (night === CUSTOM_NIGHT) return this.ui.showVictory(night, false, recordCustomWin(this.save, this.custom), this.session);
     const before = this.save.unlockedNight;
     this.save = recordNightComplete(this.save, night);
-    this.ui.showVictory(night, this.save.unlockedNight > before);
+    this.ui.showVictory(night, this.save.unlockedNight > before, undefined, this.session);
   }
 
   // ── Player actions ───────────────────────────────────────────────────────
@@ -372,6 +378,12 @@ export class Game {
   selectCam(room) {
     if (!this.playing || !this.session.office.monitorUp) return;
     this.session.switchCam(room);
+  }
+
+  /** Play the audio lure through the speaker of the camera on screen. */
+  playLure() {
+    if (!this.playing || !this.session.office.monitorUp) return;
+    this.session.playLure(this.session.office.cam);
   }
 
   /** Office controls are only usable while the monitor is fully down. */
@@ -473,6 +485,7 @@ export class Game {
       }
       if (k === 'h') return this.phone.mute();
       if (/^[1-8]$/.test(k) && this.session.office.monitorUp) return this.selectCam(CAMERA_ROOMS[Number(k) - 1]);
+      if (k === 'l' && this.session.office.monitorUp) return this.playLure();
       if (this.officeInteractive) {
         const map = { q: 'leftDoor', e: 'rightDoor', a: 'leftLight', d: 'rightLight' };
         if (map[k]) return this.officeAction(map[k]);
@@ -612,13 +625,14 @@ export class Game {
       `power  ${s.power.toFixed(2)}%  usage=${s.usage}  drain=${s.drainRate.toFixed(3)}%/s`,
       `office L[door:${s.office.left.closed ? 'X' : '_'} light:${s.office.left.light ? 'o' : '_'}] R[door:${s.office.right.closed ? 'X' : '_'} light:${s.office.right.light ? 'o' : '_'}] monitor:${s.office.monitorUp ? s.office.cam : '-'}`,
       `player sinceCams=${s.stats.timeSinceCams.toFixed(0)}s closedL=${s.stats.closedTime.left.toFixed(0)}s closedR=${s.stats.closedTime.right.toFixed(0)}s`,
+      `lure   ${s.lure ? `${s.lure.room} ${s.lure.t.toFixed(1)}s` : '-'}  cooldown=${s.lureCooldown.toFixed(1)}s  heat=${JSON.stringify(Object.fromEntries(Object.entries(s.lureHeat).map(([k, v]) => [k, +v.toFixed(2)])))}`,
       s.pendingAttack ? `ATTACK PENDING: ${s.pendingAttack.id} in ${s.pendingAttack.t.toFixed(1)}s` : '',
       s.powerOut ? `power-out phase=${s.powerOut.phase} t=${s.powerOut.t.toFixed(1)}` : '',
       '',
       'id      state        room             lvl  next  roll  extra',
       ...s.animatronics.map((a) => {
         const d = a.debugInfo();
-        return `${d.id.padEnd(7)} ${d.state.padEnd(12)} ${d.room.padEnd(16)} ${String(d.level).padStart(3)}  ${d.timer.padStart(4)}  ${d.roll.padEnd(5)} ${d.extra}`;
+        return `${d.id.padEnd(7)} ${d.state.padEnd(12)} ${d.room.padEnd(16)} ${String(d.level).padStart(3)}  ${d.timer.padStart(4)}  ${d.roll.padEnd(5)} ${d.extra}${a.lureRoom ? ` lured->${a.lureRoom}` : ''}`;
       }),
       '',
       'keys: ] next hour | P power 3% | O power 100% | V win | K die | R runner sprint',

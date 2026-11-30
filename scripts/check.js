@@ -36,6 +36,13 @@ function chaosNight(night, seed, custom) {
     else if (x < 0.02) s.toggleLight(rnd() < 0.5 ? 'left' : 'right');
     else if (x < 0.025) s.setMonitor(!s.office.monitorUp);
     else if (x < 0.03) s.switchCam(rooms[Math.floor(rnd() * rooms.length)]);
+    else if (x < 0.034) {
+      const room = rooms[Math.floor(rnd() * rooms.length)];
+      const power = s.power, ready = s.canLure(room);
+      if (s.playLure(room) !== ready) fail('playLure result disagrees with canLure');
+      if (ready && s.power > power) fail('audio lure added power');
+      if (!ready && s.power !== power) fail('a refused audio lure still cost power');
+    }
     s.update(DT);
 
     if (s.power < 0 || s.power > 100) fail(`power out of range: ${s.power}`);
@@ -71,9 +78,45 @@ function checkMovement() {
   while (!s.ended) s.update(DT);
 }
 
+/**
+ * Audio lure: lured animatronics still walk room to room, the lure respects its
+ * cooldown, and it pulls characters toward the sound.
+ */
+function checkLure() {
+  const rooms = Object.keys(ROOMS).filter((k) => ROOMS[k].cam);
+  let lured = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = new NightSession({ night: 5, nightSeconds: 240, seed });
+    s.on('move', ({ anim, from, to, retreat }) => {
+      if (!retreat && !ROOMS[from].links.includes(to)) fail(`lured ${anim.id} teleported ${from} -> ${to}`);
+    });
+    s.on('arrive', ({ anim, room }) => {
+      if (anim.lureRoom === room) fail('lure not cleared on arrival');
+    });
+    s.on('lure', ({ takers, room }) => {
+      lured += takers.length;
+      for (const id of takers) if (s.byId[id].lureRoom && !s.byId[id].allowed.has(room)) fail(`${id} lured outside its area`);
+    });
+    s.setMonitor(true);
+    let i = 0;
+    while (!s.ended) {
+      if (i++ % 90 === 0) {
+        const room = rooms[i % rooms.length];
+        const cd = s.lureCooldown;
+        const ok = s.playLure(room);
+        if (ok && cd > 0) fail('lure played during cooldown');
+      }
+      s.update(DT);
+    }
+  }
+  if (lured === 0) fail('the audio lure never attracted anyone');
+  return lured;
+}
+
 console.log('Running rule checks...');
 checkMap();
 checkMovement();
+console.log(`  audio lure: ${checkLure()} animatronics took the bait across 30 nights`);
 const results = { won: 0, lost: 0 };
 for (let n = 1; n <= MAX_NIGHT; n++) for (let i = 0; i < 40; i++) results[chaosNight(n, 500 + n * 131 + i)]++;
 // Custom Night: every preset plus an all-zero night (where nobody may ever move).

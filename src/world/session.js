@@ -43,8 +43,20 @@ export class NightSession extends Emitter {
     this.camDisrupt = {}; // room -> seconds of movement interference left
     this.camOffline = {}; // room -> seconds the feed is dead
     this.peek = null; // {room, id, t}
-    this.stats = { timeSinceCams: 0, closedTime: { left: 0, right: 0 }, camSwitches: 0, doorUses: 0 };
+    this.stats = {
+      timeSinceCams: 0,
+      closedTime: { left: 0, right: 0 },
+      camSwitches: 0,
+      doorUses: 0,
+      lures: 0, // audio lures played
+      lured: 0, // animatronics that took the bait
+      turnedAway: 0, // retreats from a shut door + Scraps' bangs
+      closestCall: Infinity, // fewest seconds left before an attack that was stopped
+    };
     this.powerOut = null;
+    this.lure = null; // {room, t} while a jingle is playing
+    this.lureCooldown = 0;
+    this.lureHeat = {}; // room -> how wise the animatronics are to that speaker
 
     this.animatronics = [new Bear(this), new Rabbit(this), new Bird(this), new Runner(this)];
     this.byId = Object.fromEntries(this.animatronics.map((a) => [a.id, a]));
@@ -133,6 +145,7 @@ export class NightSession extends Emitter {
     const d = this.office[side];
     d.closed = !d.closed;
     this.stats.doorUses++;
+    if (d.closed) this.noteCloseCall(side);
     this.emit('door', { side, closed: d.closed });
     this.usage = this.computeUsage();
     return true;
@@ -170,6 +183,52 @@ export class NightSession extends Emitter {
     this.office.cam = room;
     this.stats.camSwitches++;
     this.emit('camSwitch', { room });
+  }
+
+  /** Whether the speaker system is off cooldown. */
+  get lureReady() {
+    return this.lureCooldown <= 0;
+  }
+
+  canLure(room) {
+    return (
+      this.state === 'running' && !this.frozen && this.office.monitorUp && this.lureReady &&
+      !!ROOMS[room]?.cam && !(this.camOffline[room] > 0)
+    );
+  }
+
+  /**
+   * Play the audio lure in a camera room. Animatronics close enough may head
+   * for the sound instead of your doors; nobody already at a door, sprinting
+   * or in the office is affected.
+   */
+  playLure(room) {
+    if (!this.canLure(room)) {
+      this.emit('lureFailed', { room });
+      return false;
+    }
+    const L = CONFIG.lure;
+    this.drainPower(L.cost);
+    this.lureCooldown = L.cooldown;
+    const heat = this.lureHeat[room] ?? 0;
+    this.lureHeat[room] = heat + L.heatPerUse;
+    this.lure = { room, t: L.duration };
+    this.stats.lures++;
+    const takers = [];
+    for (const a of this.animatronics) {
+      if (a.hearLure(room, heat)) takers.push(a.id);
+    }
+    this.stats.lured += takers.length;
+    this.emit('lure', { room, takers });
+    return true;
+  }
+
+  /** Record how close an attack came when a door is shut in someone's face. */
+  noteCloseCall(side) {
+    for (const a of this.animatronics) {
+      const left = a.attackCountdown?.(side);
+      if (left != null && left >= 0) this.stats.closestCall = Math.min(this.stats.closestCall, left);
+    }
   }
 
   // ── Effects triggered by AI ──────────────────────────────────────────────
@@ -242,6 +301,11 @@ export class NightSession extends Emitter {
     for (const k in this.camDisrupt) if ((this.camDisrupt[k] -= dt) <= 0) delete this.camDisrupt[k];
     for (const k in this.camOffline) if ((this.camOffline[k] -= dt) <= 0) delete this.camOffline[k];
     if (this.peek && (this.peek.t -= dt) <= 0) this.peek = null;
+    this.lureCooldown = Math.max(0, this.lureCooldown - dt);
+    if (this.lure && (this.lure.t -= dt) <= 0) this.lure = null;
+    for (const k in this.lureHeat) {
+      if ((this.lureHeat[k] -= CONFIG.lure.heatDecay * dt) <= 0) delete this.lureHeat[k];
+    }
 
     // Custom Night "Faulty Wiring": random camera outages.
     if ((this.wiringTimer -= dt) <= 0 && this.state === 'running') {
@@ -299,6 +363,7 @@ export class NightSession extends Emitter {
     }
     this.usage = 0;
     this.pendingAttack = null;
+    this.lure = null;
     // Darker nights give you less time in the dark.
     const scale = 1.15 - this.night * 0.07;
     this.powerOut = { phase: 'dark', t: this.rng.range(7, 16) * scale };

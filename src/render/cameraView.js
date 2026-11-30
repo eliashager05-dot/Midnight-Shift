@@ -205,6 +205,14 @@ export class CameraView {
       ctx.fillStyle = 'rgba(220,200,120,0.75)';
       ctx.fillText('VIDEO DEGRADED', 40, 96);
     }
+    if (!offline && session.lure?.room === room) {
+      // speaker icon + pulsing label while the lure jingle plays here
+      const pulse = 0.55 + 0.45 * Math.abs(Math.sin(t * 4));
+      ctx.textAlign = 'left';
+      ctx.font = '28px VT323, monospace';
+      ctx.fillStyle = `rgba(230,220,130,${pulse})`;
+      ctx.fillText(`♪ AUDIO PLAYING ♫`, 40, 130);
+    }
     ctx.restore();
   }
 }

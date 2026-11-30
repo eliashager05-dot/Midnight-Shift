@@ -29,6 +29,23 @@ export const CONFIG = {
   doorAnimTime: 0.2,
   /** Seconds the camera is unusable while an animatronic moves through it. */
   moveDisruptPadding: 0.5,
+
+  /**
+   * Audio lure: play a jingle through a camera's speaker to draw animatronics
+   * toward that room. Repeating the same room makes them wise to it.
+   */
+  lure: {
+    cost: 2, // % power per use
+    cooldown: 14, // seconds before the speaker system can be used again
+    duration: 11, // seconds a lured animatronic keeps heading for the sound
+    range: 2, // only animatronics within this many rooms hear it
+    distract: [1.6, 2.4], // movement-opportunity intervals spent idling at the sound
+    // chance a character takes the bait (Mortimer is harder to fool)
+    chance: { bear: 0.5, rabbit: 0.85, bird: 0.8 },
+    heatPerUse: 0.35, // chance penalty for reusing a room...
+    heatDecay: 0.012, // ...which fades by this much per second
+    calmRunner: 0.6, // chance a jingle in Storage settles Scraps back one stage
+  },
 };
 
 /** Character roster. Names and designs are original. */

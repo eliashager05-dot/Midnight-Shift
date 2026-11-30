@@ -51,6 +51,8 @@ export class Animatronic {
     this.lastRoll = 0;
     this.lastBonus = 0;
     this.moves = 0;
+    this.lureRoom = null; // camera room whose audio lure we are following
+    this.lureTime = 0;
   }
 
   get rng() {
@@ -76,6 +78,7 @@ export class Animatronic {
   }
 
   update(dt) {
+    if (this.lureRoom && (this.lureTime -= dt) <= 0) this.lureRoom = null;
     switch (this.state) {
       case AIState.MOVING:
       case AIState.RETREATING:
@@ -115,12 +118,50 @@ export class Animatronic {
 
   opportunity() {
     if (!this.canMove()) return;
-    if (this.roll(this.moveBonus())) this.advance();
+    // a lure makes them eager to go and look
+    if (this.roll(this.moveBonus() + (this.lureRoom ? 4 : 0))) this.advance();
   }
 
-  /** The door room this character is currently heading for. */
+  /** The room this character is currently heading for: a lure beats the door. */
   target() {
-    return this.targetRoom;
+    return this.lureRoom ?? this.targetRoom;
+  }
+
+  /**
+   * The audio lure is playing in `room`. Returns true if this animatronic takes
+   * the bait. `heat` is how often that speaker has been used lately.
+   */
+  hearLure(room, heat) {
+    const L = CONFIG.lure;
+    const base = L.chance[this.id];
+    if (!base || this.level <= 0 || !this.allowed.has(room)) return false;
+    if (![AIState.IDLE, AIState.ROAMING, AIState.APPROACHING, AIState.MOVING].includes(this.state)) return false;
+    if (this.dest && ROOMS[this.dest].door) return false; // already committed to the door
+    const from = this.dest ?? this.room;
+    if (roomDistance(from, room, this.allowed) > L.range) return false;
+    if (!this.rng.chance(Math.max(0.05, base - heat))) return false;
+    if (from === room && !this.dest) {
+      // already there: it just stands around listening
+      this.distract();
+      return true;
+    }
+    this.lureRoom = room;
+    this.lureTime = L.duration;
+    if (!this.inTransit) this.timer = Math.min(this.timer, this.rng.range(0.6, 1.5));
+    return true;
+  }
+
+  /** Idle at the sound for a while before carrying on. */
+  distract() {
+    this.lureRoom = null;
+    const [a, b] = CONFIG.lure.distract;
+    this.timer = Math.max(this.timer, this.interval * this.rng.range(a, b));
+  }
+
+  /** Seconds until this animatronic attacks through `side`, or null if it isn't about to. */
+  attackCountdown(side) {
+    if (this.state !== AIState.WAITING || this.side !== side) return null;
+    return this.doorTimer;
   }
 
   advance() {
@@ -175,6 +216,7 @@ export class Animatronic {
       else if (info.links.some((l) => ROOMS[l].door)) this.state = AIState.APPROACHING;
       else this.state = AIState.ROAMING;
       this.onArriveRoom(prev);
+      if (this.room === this.lureRoom) this.distract();
     }
     this.session.emit('arrive', { anim: this, room: this.room, from: prev });
   }
@@ -207,6 +249,7 @@ export class Animatronic {
   retreat() {
     const side = this.side;
     const dest = this.rng.pick(this.retreatRooms);
+    this.session.stats.turnedAway++;
     this.session.emit('retreat', { anim: this, side });
     // Retreating skips intermediate rooms (they walk back through the hall).
     this.moveTo(dest, { retreat: true, duration: this.rng.range(1.2, 2.0) });

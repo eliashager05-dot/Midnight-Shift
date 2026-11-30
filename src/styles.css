@@ -218,7 +218,7 @@ select {
 .gameover-inner { position: absolute; left: 90px; top: 200px; }
 .go-title { font-family: var(--font-type); font-weight: normal; font-size: 96px; margin: 0; color: #c9c9b8; letter-spacing: 8px; filter: url(#distress); text-shadow: 3px 0 0 rgba(180, 30, 30, 0.5); }
 .go-killer { font-size: 24px; color: #d06050; letter-spacing: 4px; margin: 10px 0 4px; }
-.go-time { font-family: var(--font-crt); font-size: 24px; color: var(--ink-dim); margin: 0 0 40px; }
+.go-time { font-family: var(--font-crt); font-size: 24px; color: var(--ink-dim); margin: 0 0 20px; }
 .go-buttons { display: flex; flex-direction: column; align-items: flex-start; }
 
 /* victory */
@@ -357,6 +357,46 @@ select {
 .cam-btn.selected { background: #b7c24e; color: #111; border-color: #e6f08a; animation: camBlink 1s steps(2, start) infinite; }
 .cam-btn.offline { border-color: rgba(200, 80, 60, 0.8); }
 @keyframes camBlink { 50% { background: #8a9338; } }
+.cam-btn.lured { box-shadow: 0 0 0 3px rgba(230, 220, 130, 0.75); }
+
+/* audio lure (sits above the building map) */
+.lure-btn {
+  position: absolute;
+  right: 36px;
+  bottom: 412px;
+  width: 380px;
+  height: 40px;
+  z-index: 3;
+  overflow: hidden;
+  font-family: var(--font-crt);
+  font-size: 22px;
+  letter-spacing: 1px;
+  color: #efe9b8;
+  background: rgba(30, 32, 22, 0.92);
+  border: 2px solid rgba(230, 220, 130, 0.7);
+  cursor: pointer;
+}
+.lure-btn:hover { background: rgba(80, 78, 40, 0.95); }
+.lure-btn > * { position: relative; z-index: 1; }
+.lure-btn .lure-icon { font-size: 24px; }
+.lure-btn kbd { font-family: inherit; font-size: 16px; opacity: 0.7; border: 1px solid currentColor; padding: 0 4px; margin-left: 6px; }
+.lure-btn #lureFill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(200, 190, 90, 0.18);
+  transform-origin: left center;
+}
+.lure-btn.disabled { color: #8a876a; border-color: rgba(140, 135, 100, 0.5); cursor: default; }
+.lure-btn.disabled:hover { background: rgba(30, 32, 22, 0.92); }
+
+/* end-of-night stats */
+.night-stats { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 34px; margin: 0 0 32px; font-family: var(--font-crt); font-size: 20px; }
+.night-stats div { display: flex; flex-direction: column; }
+.night-stats dt { color: var(--ink-dim); letter-spacing: 2px; font-size: 16px; }
+.night-stats dd { margin: 0; color: var(--ink); font-size: 24px; }
+.v-stats { justify-content: center; text-align: left; opacity: 0; animation: show 1s 3.3s forwards; }
+
 .map-label { position: absolute; left: 6px; top: -26px; font-size: 20px; color: rgba(220, 230, 220, 0.7); letter-spacing: 2px; }
 
 /* ---------- Tutorial ---------- */
